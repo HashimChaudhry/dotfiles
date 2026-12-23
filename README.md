@@ -1,5 +1,11 @@
+
+
 # Dotfiles 
 
 Repository containing my dotfiles. See below for the current setup 
 
-https://github.com/user-attachments/assets/7eef7532-3a35-4885-aa8a-bd4513d82827
+
+https://github.com/user-attachments/assets/8d042792-4708-45a7-911b-9f0695158608
+
+
+
