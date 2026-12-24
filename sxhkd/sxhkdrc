@@ -148,3 +148,7 @@ super + shift + v
 # Toggle floating and close
 super + shift + w
     bspc node -t floating; bspc node -c
+
+# Restore favorite layout
+super + F9
+    bash -x ~/.config/bspwm/scripts/favorite-layout.sh > /tmp/music-layout.log 2>&1
