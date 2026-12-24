@@ -46,7 +46,7 @@ function! g:BuffetSetCustomColors()
 endfunction
 
 
-let g:buffet_tab_icon = ''
+let g:buffet_tab_icon = '󰓩'
 
 call plug#begin()
 	Plug 'puremourning/vimspector'
@@ -58,7 +58,7 @@ call plug#begin()
 	Plug 'dracula/vim', {'name': 'dracula'}
 	Plug 'preservim/nerdtree'
 	Plug 'ghifarit53/tokyonight-vim'
-	Plug 'neoclide/coc.nvim'
+	Plug 'neoclide/coc.nvim', {'branch': 'release'}
 	Plug 'ryanoasis/vim-devicons'
 	Plug 'vim-airline/vim-airline'
 	Plug 'bagrat/vim-buffet'

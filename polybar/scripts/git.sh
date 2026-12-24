@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-wid=$(bspc query -N -n focused)
-if [[ "$wid" == "." ]]; then
-	exit 0
-fi
+wid=$(bspc query -N -n focused) || exit 0
+[[ -z "$wid" ]] && exit 0
 
-pid=$(xprop -id "$wid" _NET_WM_PID | awk '{print $NF}') 
+pid=$(xprop -id "$wid" _NET_WM_PID |
+    grep -E '^_NET_WM_PID\(CARDINAL\) = [0-9]+$' |
+    awk '{print $NF}')
 
 shell_pid=$(pgrep -P "$pid" -x bash | head -n 1)
 [[ -z "$shell_pid" ]] && exit 0

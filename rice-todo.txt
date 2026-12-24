@@ -1,0 +1,4 @@
+automatic bluetooth connector scripts
+shell script to get current shell selected (for use in other utilities)
+create an install.sh script
+
