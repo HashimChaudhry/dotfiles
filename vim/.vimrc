@@ -249,9 +249,10 @@ nmap <silent> gr <Plug>(coc-references)
 nmap <silent> <leader>rn <Plug>(coc-rename)
 
 " Default script run 
-nnoremap <F5> :w<CR>:!~/.local/bin/build %:p:S<CR>
-nnoremap <F6> :w<CR>:!~/.local/bin/run %:p:S<CR>
-nnoremap <F7> :w<CR>:!~/.local/bin/debug %:p:S<CR>
+nnoremap <F1> :w<CR>:!pandoc "%" -s -o "%:r.html"
+nnoremap <F5> :wa<CR>:!~/.local/bin/build %:p:S<CR>
+nnoremap <F6> :wa<CR>:!~/.local/bin/run %:p:S<CR>
+nnoremap <F7> :wa<CR>:!~/.local/bin/debug %:p:S<CR>
 
 " Vimspector properties
 let g:vimspector_enable_mappings = ''
@@ -260,7 +261,7 @@ let g:vimspector_enable_mappings = ''
 nmap <leader>dc <Plug>VimspectorContinue
 nmap <leader>dp <Plug>VimspectorPause
 nmap <leader>ds <Plug>VimspectorStop
-nmap <leader>dr <Plug>VimspectorRestart
+nmap <leader>dr :wa<CR>:!~/.local/bin/debug %:p:S<CR><Plug>VimspectorRestart
 nmap <leader>dq :VimspectorReset<CR>
 
 " Breakpoints and stepping
