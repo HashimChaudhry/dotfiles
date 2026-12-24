@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+
+if vim --serverlist | grep -ixq GODOT; then
+    vim --servername GODOT --remote "+$1" "$2"
+    bspc desktop -f '^6'
+else
+    alacritty --class GodotVim,GodotVim -e \
+        sh -c 'sleep 0.3; exec vim --servername GODOT "+$1" "$2"' \
+        sh "$1" "$2" &
+fi

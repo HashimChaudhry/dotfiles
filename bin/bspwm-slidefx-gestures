@@ -1,0 +1,229 @@
+#!/usr/bin/env bash
+# bspwm-slidefx-gestures — 3-finger touchpad swipe daemon for bspwm-slidefx
+#
+# Listens to libinput debug-events and calls bspwm-slidefx -w next/prev on a
+# 3-finger horizontal swipe.
+#
+# Dependencies: libinput-tools (provides the `libinput` binary), bspwm-slidefx
+#
+# Author  : Dhanush S M
+# License : MIT
+# Repo    : https://github.com/Dhanush-777x/bspwm-slidefx
+#
+# Usage:
+#   bspwm-slidefx-gestures [--threshold PX] [--fingers N]
+#   bspwm-slidefx-gestures -h | --help
+#
+# Autostart (add to bspwmrc):
+#   bspwm-slidefx-gestures &
+
+# constants
+
+readonly PACKAGE_NAME="bspwm-slidefx-gestures"
+readonly DEFAULT_THRESHOLD=80
+readonly DEFAULT_FINGERS=3
+
+# helpers
+
+usage() {
+    cat <<USAGE
+Usage:
+  $PACKAGE_NAME [--threshold PX] [--fingers N]
+  $PACKAGE_NAME -h | --help
+
+Options:
+  --threshold PX   Accumulated horizontal pixels required to fire (default: $DEFAULT_THRESHOLD)
+  --fingers N      Number of fingers to watch (default: $DEFAULT_FINGERS)
+
+Lower threshold = more sensitive. Raise it if accidental swipes are triggered.
+
+Autostart from bspwmrc:
+  $PACKAGE_NAME &
+USAGE
+}
+
+log()  { printf '%s: %s\n' "$PACKAGE_NAME" "$*"; }
+warn() { printf '%s: %s\n' "$PACKAGE_NAME" "$*" >&2; }
+die()  { warn "$*"; exit 1; }
+
+have_cmd() { command -v "$1" >/dev/null 2>&1; }
+
+# preflight checks
+
+check_deps() {
+    local missing=()
+
+    have_cmd libinput      || missing+=("libinput  (install: sudo pacman -S libinput-tools)")
+    have_cmd bspwm-slidefx || missing+=("bspwm-slidefx")
+
+    if [[ ${#missing[@]} -gt 0 ]]; then
+        die "missing required commands: ${missing[*]}"
+    fi
+
+    # Probe /dev/input/event* readability directly.
+    # Running `libinput --help` is not a safe probe: on Arch it opens device
+    # nodes before parsing flags and exits non-zero when permissions are absent,
+    # making it look like the binary is missing rather than a permissions issue.
+    local node readable=0
+    for node in /dev/input/event*; do
+        [[ -r "$node" ]] && { readable=1; break; }
+    done
+
+    if [[ $readable -eq 0 ]]; then
+        die "/dev/input/event* is not readable by the current user.
+Add yourself to the 'input' group, then log out and back in:
+  sudo usermod -aG input \"\$USER\""
+    fi
+}
+
+# single-instance guard
+
+ensure_single_instance() {
+    local pidfile="/tmp/${PACKAGE_NAME}.pid"
+
+    if [[ -f "$pidfile" ]]; then
+        local old_pid
+        old_pid=$(cat "$pidfile" 2>/dev/null || true)
+        # Bail out silently if a live instance already owns the pidfile.
+        if [[ -n "$old_pid" ]] && kill -0 "$old_pid" 2>/dev/null; then
+            exit 0
+        fi
+    fi
+
+    printf '%s\n' "$$" > "$pidfile"
+    trap 'rm -f "$pidfile"' EXIT
+}
+
+# swipe state machine
+#
+# libinput debug-events emits gesture lines in this format:
+#
+#   event10  GESTURE_SWIPE_BEGIN          +0.957s  3
+#   event10  GESTURE_SWIPE_UPDATE         +0.964s  3  10.62/ 2.06 (10.54/ 2.05 unaccelerated)
+#   event10  GESTURE_SWIPE_UPDATE      2  +0.972s  3  10.61/ 2.73 (10.25/ 2.64 unaccelerated)
+#   event10  GESTURE_SWIPE_END            +1.020s  3
+#
+# Important: the sequence counter after GESTURE_SWIPE_UPDATE is absent on the
+# first UPDATE event of each gesture, so field positions shift by one from the
+# second UPDATE onward. We anchor field extraction on the timestamp token
+# (the first field matching /^\+[0-9]/) to handle both cases reliably.
+#
+# Accumulate dx across all UPDATE events; fire on END if |total| >= threshold.
+
+run_gesture_loop() {
+    local threshold=$1
+    local fingers=$2
+
+    local accumulated_dx=0
+    local in_gesture=0
+    local active_fingers=0
+    local line dx abs_dx direction
+
+    # stdbuf -oL forces line-buffered output from libinput so lines arrive in
+    # the read loop promptly rather than batched. Degrade gracefully if stdbuf
+    # is not installed (output may be slightly delayed but will still work).
+    local libinput_cmd
+    if have_cmd stdbuf; then
+        libinput_cmd="stdbuf -oL libinput debug-events"
+    else
+        libinput_cmd="libinput debug-events"
+    fi
+
+    log "listening for ${fingers}-finger swipes (threshold: ${threshold}px) …"
+
+    while IFS= read -r line; do
+
+        # GESTURE_SWIPE_BEGIN
+        if [[ "$line" =~ GESTURE_SWIPE_BEGIN ]]; then
+            active_fingers=$(awk '{print $NF}' <<< "$line")
+            if [[ "$active_fingers" -eq "$fingers" ]]; then
+                in_gesture=1
+                accumulated_dx=0
+            else
+                in_gesture=0
+            fi
+            continue
+        fi
+
+        # GESTURE_SWIPE_UPDATE
+        if [[ $in_gesture -eq 1 && "$line" =~ GESTURE_SWIPE_UPDATE ]]; then
+            # Locate the timestamp field (first token starting with +<digit>).
+            # The field two positions after it is dx/dy — strip from '/' onward.
+            dx=$(awk '{
+                for (i = 1; i <= NF; i++) {
+                    if ($i ~ /^\+[0-9]/) {
+                        val = $(i+2)
+                        sub(/\/.*/, "", val)
+                        print val
+                        exit
+                    }
+                }
+            }' <<< "$line")
+
+            [[ -n "$dx" ]] || continue
+
+            accumulated_dx=$(awk -v a="$accumulated_dx" -v b="$dx" \
+                'BEGIN { printf "%.4f", a + b }')
+            continue
+        fi
+
+        # GESTURE_SWIPE_END
+        if [[ $in_gesture -eq 1 && "$line" =~ GESTURE_SWIPE_END ]]; then
+            in_gesture=0
+            direction=""
+
+            abs_dx=$(awk -v v="$accumulated_dx" \
+                'BEGIN { printf "%.4f", (v < 0 ? -v : v) }')
+
+            if awk -v a="$abs_dx" -v t="$threshold" 'BEGIN { exit !(a >= t) }'; then
+                # Negative dx = fingers moved left  → next workspace
+                # Positive dx = fingers moved right → prev workspace
+                if awk -v v="$accumulated_dx" 'BEGIN { exit !(v < 0) }'; then
+                    direction="next"
+                else
+                    direction="prev"
+                fi
+                bspwm-slidefx -w "$direction"
+            fi
+
+            accumulated_dx=0
+            continue
+        fi
+
+    done < <($libinput_cmd 2>/dev/null)
+}
+
+# entry point
+
+main() {
+    local threshold=$DEFAULT_THRESHOLD
+    local fingers=$DEFAULT_FINGERS
+
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --threshold)
+                [[ $# -ge 2 ]] || die "missing value for --threshold"
+                threshold=$2; shift 2
+                ;;
+            --fingers)
+                [[ $# -ge 2 ]] || die "missing value for --fingers"
+                fingers=$2; shift 2
+                ;;
+            -h|--help)
+                usage; exit 0
+                ;;
+            *)
+                die "unknown argument '$1'"
+                ;;
+        esac
+    done
+
+    [[ "$threshold" =~ ^[0-9]+$ ]] || die "--threshold must be a positive integer, got: '$threshold'"
+    [[ "$fingers"   =~ ^[0-9]+$ ]] || die "--fingers must be a positive integer, got: '$fingers'"
+
+    ensure_single_instance
+    check_deps
+    run_gesture_loop "$threshold" "$fingers"
+}
+
+main "$@"

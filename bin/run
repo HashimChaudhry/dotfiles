@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+
+filepath="$(realpath $1)"
+
+filename=${filepath##*/}
+directory=$(dirname "$filepath")
+extension=${filepath##*.}
+name=${filename%.*}
+
+clear
+if [[ "${extension}" == "py" ]]; then
+	while [[ "${directory}" != "/" ]]; do 
+		if [[ -f "$directory/pyvenv.cfg" ]]; then
+			exec "$directory/bin/python" "$filepath"
+		elif [[ -f "$directory/.venv/pyvenv.cfg" ]]; then
+			exec "$directory/.venv/bin/python" "$filepath"
+		fi
+
+		directory=$(dirname "$directory")
+	done
+
+	echo "No virtual venv found; running from global python package"
+	python3 "$filepath"
+
+elif [[ "${extension}" == "c" || "${extension}" == "cpp" ]]; then
+	while [[ "${directory}" != "/" ]]; do
+		echo "$directory"
+		if [[ -f "$directory/Makefile" || -f "$directory/makefile" ]]; then
+			cd "$directory" || exit 1  
+			if make; then
+				notify-send -a "Compiler" \
+					-i dialog-information \
+					" Compilation successful" \ 
+					"$filename compiled successfully."
+				exec make run
+			else
+				notify-send -a "Compiler" \
+                    -u critical \
+                    -i dialog-error \
+                    "Compilation failed" \
+                    "Errors in $filename."
+
+                exit 1
+			fi
+		fi
+		
+		directory=$(dirname "$directory")
+	done
+fi
