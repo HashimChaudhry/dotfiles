@@ -79,5 +79,5 @@ bspc node "$main" -f
 # Dunst notification.
 notify-send -a bspwm -u normal \
     -h string:x-dunst-stack-tag:music-layout \
-    "Music workspace ready" \
+    "Central workspace ready" \
     "Terminal · ncmpcpp · Yazi · CAVA"
