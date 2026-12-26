@@ -222,7 +222,7 @@ set showcmd 		 				" Show partially typed Vim commands
 set laststatus=2					" Always show status bar
 syntax on 							" Enable syntax highlighting
 
-let g:coc_node_path = '/home/hashim/.nvm/versions/node/v26.13.0/bin/node'
+let g:coc_node_path = exepath('node') 
 
 " Tab selects next suggestion
 inoremap <silent><expr> <Tab>

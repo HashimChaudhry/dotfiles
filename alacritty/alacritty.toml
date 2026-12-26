@@ -10,8 +10,8 @@ background = "#0B0F1A"
 foreground = "#00FFFF"
 
 [colors.cursor]
-background = "#0B0F1A"
-foreground = "#00FFFF"
+text = "#0B0F1A"
+color = "#00FFFF"
 
 [colors.selection]
 text = "#00FFFF"
